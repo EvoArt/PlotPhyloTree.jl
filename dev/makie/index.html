@@ -21,10 +21,23 @@ hidedecorations!(ax1); hidespines!(ax1)
 phyloplot!(ax1, p)
 ax2 = Axis(fig[1, 2]; xlabel=&quot;trait 1&quot;, ylabel=&quot;trait 2&quot;)
 scatter!(ax2, x, y; color=[colors[group[n]] for n in tips(tree)])
-fig</code></pre><img src="5a07fb4f.png" alt="Example block output" width="900" height="450"/><p>A whole figure:</p><pre><code class="language-julia hljs">for i in internalnodes(tree)
+fig</code></pre><img src="5a07fb4f.png" alt="Example block output" width="900" height="450"/><p>With <code>coordinates = :data</code> the tree is drawn in tree units: depth from the root along x and tip <code>k</code> of <code>tipnames(p.tree)</code> at <code>y = k</code>. It then lines up with anything else plotted by tip, here a heatmap sharing the y axis:</p><pre><code class="language-julia hljs">small = randtree(15; rng, height=1, labels=[&quot;Taxon_$i&quot; for i in 1:15])
+q = treeplot(small; tiplabels=false)
+names = tipnames(q.tree)                     # drawing order: row k is tip k
+traits = rand(rng, length(names), 4)
+
+fig = Figure(size=(700, 400))
+ax1 = Axis(fig[1, 1]; yreversed=true, xlabel=&quot;Branch length&quot;)
+hideydecorations!(ax1); hidespines!(ax1, :l, :r, :t)
+phyloplot!(ax1, q; coordinates=:data, linewidthscale=1.5)
+ax2 = Axis(fig[1, 2]; yreversed=true, yticks=(1:length(names), names), yaxisposition=:right,
+           xticks=(1:4, [&quot;a&quot;, &quot;b&quot;, &quot;c&quot;, &quot;d&quot;]))
+heatmap!(ax2, 1:4, 1:length(names), traits&#39;)
+linkyaxes!(ax1, ax2)
+fig</code></pre><img src="7c9da10d.png" alt="Example block output" width="700" height="400"/><p>A whole figure:</p><pre><code class="language-julia hljs">for i in internalnodes(tree)
     setdata!(tree, i, :support, rand(rng, [100, 99, 97, 92, 85, 70, 55]))
 end
 q = treeplot(tree; title=&quot;Rectangular&quot;)
 nodelabels!(q)
 scalebar!(q)
-phylofigure(q)</code></pre><img src="bd538c5a.png" alt="Example block output" width="702" height="859"/></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../gallery/">« Gallery</a><a class="docs-footer-nextpage" href="../tikz/">TikZ / LaTeX »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Monday 23 November 2026 10:55">Monday 23 November 2026</span>. Using Julia version 1.13.4.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
+phylofigure(q)</code></pre><img src="fa676d53.png" alt="Example block output" width="702" height="859"/></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../gallery/">« Gallery</a><a class="docs-footer-nextpage" href="../tikz/">TikZ / LaTeX »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Tuesday 8 December 2026 17:16">Tuesday 8 December 2026</span>. Using Julia version 1.13.4.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
