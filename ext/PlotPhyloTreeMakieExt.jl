@@ -9,7 +9,7 @@ import Makie
 using Makie: (..)
 using PlotPhyloTree
 using PlotPhyloTree: TreePlot, Scene, Prim, GroupPrim, PathPrim, RectPrim, CirclePrim, TextPrim, ImagePrim, ArcTextPrim,
-                     RGBA, Seg, isvisible, scene, foreachprim, _polylines, _dashvec, _arcpoints
+                     RGBA, Seg, Cartesian, isvisible, scene, geometry, foreachprim, _polylines, _dashvec, _arcpoints
 using Base64: base64decode
 import PlotPhyloTree: phyloplot, phyloplot!, phylofigure
 
@@ -20,13 +20,35 @@ Makie.@recipe PhyloPlot (tree,) begin
     fontscale = 1.0
     "Draw `tipimages!` images (PNG/JPEG data decoded with FileIO; SVG images are skipped)."
     images = true
+    """
+    `:layout` (one data unit = one px of the layout) or, for rectangular trees, `:data`: depth in
+    tree units from the root along the depth axis and tip `k` (in the order of `tipnames(p.tree)`)
+    at `k` along the tip axis, so that the tree shares an axis with other plots of the tips.
+    """
+    coordinates = :layout
 end
 
 _treeplot(p::TreePlot) = p
 _treeplot(t) = treeplot(t)
 
 _c(c::RGBA) = Makie.RGBAf(c.r, c.g, c.b, c.a)
-_pt(x, y) = Makie.Point2f(x, -y)
+_pt(opts, x, y) = Makie.Point2f(opts.tf(x, y)...)
+
+# layout px -> plot coordinates. :layout keeps px (y up); :data inverts the Cartesian layout map
+# (depth r = r0 + scale * x, tip axis = pos * sp) back to tree units and tip positions.
+function _transform(tp::TreePlot, coordinates::Symbol)
+    coordinates === :layout && return (x, y) -> (x, -y)
+    coordinates === :data || throw(ArgumentError("coordinates must be :layout or :data, got :$coordinates"))
+    ctx = geometry(tp)
+    c = ctx.coord
+    c isa Cartesian || throw(ArgumentError("coordinates = :data needs a rectangular layout"))
+    r0, k, sp = ctx.r0, ctx.scale > 0 ? ctx.scale : 1.0, c.sp
+    depth(r) = (r - r0) / k
+    c.dir === :right && return (x, y) -> (depth(x), y / sp)
+    c.dir === :left && return (x, y) -> (-depth(-x), y / sp)
+    c.dir === :down && return (x, y) -> (x / sp, -depth(y))
+    return (x, y) -> (x / sp, depth(-y))                      # :up
+end
 
 # --- batches ------------------------------------------------------------------------
 
@@ -57,7 +79,7 @@ function _flush!(plot, b::Union{Nothing,Batch}, opts)
     else # :text
         font, halo, halowidth = b.key
         args = (; text=b.strings, fontsize=b.sizes .* opts.fs, rotation=b.rotations, align=b.aligns, font,
-                markerspace=:data)
+                markerspace=opts.markerspace)
         # the glyph outline is drawn over the fill, so the halo is a separate pass underneath
         halowidth > 0 && Makie.text!(plot, b.points; args..., color=halo, strokecolor=halo,
                                      strokewidth=halowidth * opts.lws)
@@ -86,9 +108,9 @@ function _stroke!(plot, state, opts, lines, color::RGBA, lw, dash, cap, join)
     for (pts, closed) in lines
         isempty(b.points) || (push!(b.points, Makie.Point2f(NaN, NaN)); push!(b.colors, c))
         for (x, y) in pts
-            push!(b.points, _pt(x, y)); push!(b.colors, c)
+            push!(b.points, _pt(opts, x, y)); push!(b.colors, c)
         end
-        closed && (push!(b.points, _pt(pts[1]...)); push!(b.colors, c))
+        closed && (push!(b.points, _pt(opts, pts[1]...)); push!(b.colors, c))
     end
 end
 
@@ -97,7 +119,7 @@ function _fill!(plot, state, opts, lines, fill::RGBA, stroke::RGBA, lw)
     b = _batch!(plot, state, :poly, sc, opts)
     for (pts, _) in lines
         length(pts) >= 3 || continue
-        push!(b.polys, [_pt(x, y) for (x, y) in pts]); push!(b.colors, _c(fill))
+        push!(b.polys, [_pt(opts, x, y) for (x, y) in pts]); push!(b.colors, _c(fill))
     end
 end
 
@@ -130,7 +152,7 @@ function _draw!(plot, state, opts, p::RectPrim)
     if !isempty(p.gradient)
         _flush!(plot, state[], opts); state[] = nothing
         cols = reshape(_c.(p.gradient), :, 1)
-        Makie.image!(plot, p.x .. (p.x + p.w), (-p.y - p.h) .. (-p.y), cols; interpolate=true)
+        Makie.image!(plot, _span(opts, p)..., cols; interpolate=true)
         return
     end
     isvisible(p.fill) || isvisible(p.stroke) || return
@@ -152,13 +174,19 @@ function _draw!(plot, state, opts, p::CirclePrim)
     end
 end
 
+# the x and y intervals covered by a layout rectangle
+function _span(opts, p)
+    (x1, y1), (x2, y2) = opts.tf(p.x, p.y), opts.tf(p.x + p.w, p.y + p.h)
+    return min(x1, x2) .. max(x1, x2), min(y1, y2) .. max(y1, y2)
+end
+
 const _VALIGN = Dict(:center => :center, :baseline => :baseline, :top => :top, :bottom => :bottom)
 
 function _draw!(plot, state, opts, p::TextPrim)
     font = p.bold && p.italic ? :bold_italic : p.bold ? :bold : p.italic ? :italic : :regular
     halo = isvisible(p.halo) ? _c(p.halo) : Makie.RGBAf(0, 0, 0, 0)
     b = _batch!(plot, state, :text, (font, halo, isvisible(p.halo) ? p.halowidth : 0.0), opts)
-    push!(b.points, _pt(p.x, p.y)); push!(b.strings, p.text); push!(b.sizes, p.fontsize)
+    push!(b.points, _pt(opts, p.x, p.y)); push!(b.strings, p.text); push!(b.sizes, p.fontsize)
     push!(b.rotations, -deg2rad(p.angle)); push!(b.aligns, (p.halign, _VALIGN[p.valign]))
     push!(b.colors, _c(p.color))
 end
@@ -187,11 +215,11 @@ function _draw!(plot, state, opts, p::ImagePrim)
         return
     end
     _flush!(plot, state[], opts); state[] = nothing
-    Makie.image!(plot, p.x .. (p.x + p.w), (-p.y - p.h) .. (-p.y), rotr90(img))
+    Makie.image!(plot, _span(opts, p)..., rotr90(img))
 end
 
-function _drawscene!(plot, sc::Scene; lws=1.0, fs=1.0, images=true)
-    opts = (; lws=Float64(lws), fs=Float64(fs), images=Bool(images))
+function _drawscene!(plot, sc::Scene; lws=1.0, fs=1.0, images=true, tf=(x, y) -> (x, -y), markerspace=:data)
+    opts = (; lws=Float64(lws), fs=Float64(fs), images=Bool(images), tf, markerspace)
     state = Ref{Union{Nothing,Batch}}(nothing)
     foreachprim(p -> _draw!(plot, state, opts, p), sc.prims)
     _flush!(plot, state[], opts)
@@ -200,7 +228,9 @@ end
 
 function Makie.plot!(plot::PhyloPlot)
     tp = _treeplot(plot[1][])
-    _drawscene!(plot, scene(tp); lws=plot.linewidthscale[], fs=plot.fontscale[], images=plot.images[])
+    coordinates = plot.coordinates[]
+    _drawscene!(plot, scene(tp); lws=plot.linewidthscale[], fs=plot.fontscale[], images=plot.images[],
+                tf=_transform(tp, coordinates), markerspace=coordinates === :data ? :pixel : :data)
     return plot
 end
 

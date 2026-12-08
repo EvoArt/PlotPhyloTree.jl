@@ -391,3 +391,39 @@ end
     p = treeplot("(" * tips * ");")
     @test ntips(p.tree) == 400
 end
+
+@testset "Makie: layout and data coordinates" begin
+    import Makie
+    # every point the tree plot drew, from its lines and polygons
+    function drawn(pl)
+        pts = Makie.Point2f[]
+        for c in pl.plots
+            if c isa Makie.Lines
+                append!(pts, c[1][])
+            elseif c isa Makie.Poly
+                foreach(v -> append!(pts, v), c[1][])
+            end
+        end
+        return filter(q -> all(isfinite, q), pts)
+    end
+    t = parsenewick("((a:1,b:2):1,(c:0.5,(d:1,e:1):1):2);")
+    depth = maximum(rootdistance(t))
+    p = treeplot(t; tiplabels=false)
+    pts = drawn(phyloplot!(Makie.Axis(Makie.Figure()[1, 1]), p; coordinates=:data))
+    @test all(extrema(first.(pts)) .≈ (0, depth))
+    @test all(extrema(last.(pts)) .≈ (1, ntips(t)))
+
+    q = treeplot(t; tiplabels=false, direction=:down)
+    pts = drawn(phyloplot!(Makie.Axis(Makie.Figure()[1, 1]), q; coordinates=:data))
+    @test all(extrema(first.(pts)) .≈ (1, ntips(t)))
+    @test all(extrema(last.(pts)) .≈ (-depth, 0))
+
+    # layout coordinates are unchanged: px, y up
+    pts = drawn(phyloplot!(Makie.Axis(Makie.Figure()[1, 1]), p))
+    @test maximum(last.(pts)) <= 0
+    @test maximum(first.(pts)) > 100
+
+    @test_throws ArgumentError phyloplot!(Makie.Axis(Makie.Figure()[1, 1]), treeplot(t; layout=:circular);
+                                          coordinates=:data)
+    @test_throws ArgumentError phyloplot!(Makie.Axis(Makie.Figure()[1, 1]), p; coordinates=:pixels)
+end

@@ -22,6 +22,12 @@ Attributes:
 - `fontscale = 1` — multiplies label sizes (text is sized in data units).
 - `images = true` — draw `tipimages!` images (decoded with FileIO; SVG
   images are skipped).
+- `coordinates = :layout` — or, for rectangular trees, `:data`: depth is in
+  tree units from the root (`x` for `direction = :right`) and tip `k` of
+  `tipnames(p.tree)` sits at `k` on the tip axis, so the tree shares an axis
+  with plots of the tips (a heatmap of tips × traits, say). Labels are then
+  sized in screen px. Reverse the axis (`yreversed = true`) to put the first
+  tip at the top, as in the layout.
 """
 function phyloplot end
 function phyloplot! end

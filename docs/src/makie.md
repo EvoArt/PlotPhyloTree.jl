@@ -33,6 +33,27 @@ scatter!(ax2, x, y; color=[colors[group[n]] for n in tips(tree)])
 fig
 ```
 
+With `coordinates = :data` the tree is drawn in tree units: depth from the root along x and
+tip `k` of `tipnames(p.tree)` at `y = k`. It then lines up with anything else plotted by tip,
+here a heatmap sharing the y axis:
+
+```@example makie
+small = randtree(15; rng, height=1, labels=["Taxon_$i" for i in 1:15])
+q = treeplot(small; tiplabels=false)
+names = tipnames(q.tree)                     # drawing order: row k is tip k
+traits = rand(rng, length(names), 4)
+
+fig = Figure(size=(700, 400))
+ax1 = Axis(fig[1, 1]; yreversed=true, xlabel="Branch length")
+hideydecorations!(ax1); hidespines!(ax1, :l, :r, :t)
+phyloplot!(ax1, q; coordinates=:data, linewidthscale=1.5)
+ax2 = Axis(fig[1, 2]; yreversed=true, yticks=(1:length(names), names), yaxisposition=:right,
+           xticks=(1:4, ["a", "b", "c", "d"]))
+heatmap!(ax2, 1:4, 1:length(names), traits')
+linkyaxes!(ax1, ax2)
+fig
+```
+
 A whole figure:
 
 ```@example makie
