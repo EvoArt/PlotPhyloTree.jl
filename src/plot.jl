@@ -430,10 +430,11 @@ function _drawbranches!(c::Canvas, ctx::Ctx)
     order = Tuple{RGBA,Float64,Symbol}[]
     for i in preorder(t)
         key = (p.bcolor[i], p.bwidth[i], p.bdash[i])
-        pb = get!(groups, key) do
+        if !haskey(groups, key)
             push!(order, key)
-            PathBuilder()
+            groups[key] = PathBuilder()
         end
+        pb = groups[key]
         if i == t.root
             re = p.opt[:rootedge]
             if re > 0
@@ -448,7 +449,8 @@ function _drawbranches!(c::Canvas, ctx::Ctx)
     group(c, "branches") do
         for key in order
             col, lw, dash = key
-            path!(c, groups[key]; stroke=col, linewidth=lw, dash=dash === :solid ? nothing : dash)
+            pb = groups[key]
+            path!(c, pb; stroke=col, linewidth=lw, dash=dash === :solid ? nothing : dash)
         end
     end
 end
