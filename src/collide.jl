@@ -228,14 +228,12 @@ Place every soft label on `c`: highest priority first (then drawing order), at
 its first candidate that collides with nothing already drawn or placed.
 """
 function resolve_labels!(c::Canvas)
-    soft = Tuple{Vector{Prim},Int}[]
-    _findsoft!(soft, c.prims)
+    soft = _softlabels(c.prims)
     isempty(soft) && return c
     cl = collider(c)
-    order = sortperm(soft; by=s -> -s[1][s[2]].priority)     # stable: drawing order within a priority
-    for k in order
-        v, i = soft[k]
-        sp = v[i]::SoftTextPrim
+    placed = Prim[GroupPrim("", Prim[]) for _ in soft]       # an empty group draws nothing: dropped
+    for k in sortperm(soft; by=s -> -s.priority)             # stable: drawing order within a priority
+        sp = soft[k]
         chosen = nothing
         for t in sp.candidates
             if !collides(cl, _textquad(t, LABEL_PAD))
@@ -244,29 +242,43 @@ function resolve_labels!(c::Canvas)
             end
         end
         chosen === nothing && sp.required && (chosen = first(sp.candidates))
-        if chosen === nothing
-            v[i] = GroupPrim("", Prim[])          # dropped (an empty group draws nothing)
-        else
-            v[i] = chosen
-            q = _textquad(chosen)
-            addobstacle!(cl, q)
-            for (x, y) in q
-                grow!(c.bbox, x, y)
-            end
+        chosen === nothing && continue
+        placed[k] = chosen
+        q = _textquad(chosen)
+        addobstacle!(cl, q)
+        for (x, y) in q
+            grow!(c.bbox, x, y)
         end
     end
+    c.prims = _putlabels(c.prims, placed, 0)[1]
     return c
 end
 
-function _findsoft!(out, prims::Vector{Prim})
-    for (i, p) in enumerate(prims)
-        if p isa SoftTextPrim
-            push!(out, (prims, i))
-        elseif p isa GroupPrim
-            _findsoft!(out, p.children)
-        end
+# the soft labels among `prims` and their groups, in drawing order
+function _softlabels(prims::Vector{Prim})
+    out = SoftTextPrim[]
+    for p in prims
+        p isa SoftTextPrim && push!(out, p)
+        p isa GroupPrim && append!(out, _softlabels(p.children))
     end
     return out
+end
+
+# `prims` with the soft labels replaced by what was placed, in the same order; `n` were before them
+function _putlabels(prims::Vector{Prim}, placed, n)
+    out = Prim[]
+    for p in prims
+        if p isa SoftTextPrim
+            n += 1
+            push!(out, placed[n])
+        elseif p isa GroupPrim
+            children, n = _putlabels(p.children, placed, n)
+            push!(out, GroupPrim(p.class, children))
+        else
+            push!(out, p)
+        end
+    end
+    return out, n
 end
 
 """Is the box (x, y, w, h) free of everything drawn on `c`?"""

@@ -116,19 +116,28 @@ mutable struct Canvas
     stack::Vector{Vector{Prim}}
     bbox::BBox
 end
-Canvas() = (v = Prim[]; Canvas(v, [v], BBox()))
+Canvas() = Canvas(Prim[], Vector{Prim}[], BBox())
 
-_push!(c::Canvas, p::Prim) = (push!(last(c.stack), p); p)
+# where drawing goes: the innermost open group, or the canvas itself
+function _push!(c::Canvas, p::Prim)
+    if isempty(c.stack)
+        push!(c.prims, p)
+    else
+        push!(c.stack[end], p)
+    end
+    return p
+end
 
 function group(f, c::Canvas, class::AbstractString="")
-    g = GroupPrim(String(class), Prim[])
-    _push!(c, g)
-    push!(c.stack, g.children)
+    push!(c.stack, Prim[])
+    children = Prim[]
     try
         f()
     finally
-        pop!(c.stack)
+        children = pop!(c.stack)
     end
+    g = GroupPrim(String(class), children)
+    _push!(c, g)
     return g
 end
 
@@ -446,10 +455,10 @@ flag saying whether it is closed.
 function _polylines(segs::Vector{Seg})
     out = Tuple{Vector{Tuple{Float64,Float64}},Bool}[]
     cur = Tuple{Float64,Float64}[]
-    flush!(closed) = (length(cur) > 1 && push!(out, (cur, closed)); cur = Tuple{Float64,Float64}[])
     for s in segs
         if s.op == 'M'
-            flush!(false)
+            length(cur) > 1 && push!(out, (cur, false))
+            cur = Tuple{Float64,Float64}[]
             push!(cur, (s.x, s.y))
         elseif s.op == 'L'
             isempty(cur) && push!(cur, (s.x, s.y))
@@ -458,11 +467,13 @@ function _polylines(segs::Vector{Seg})
             append!(cur, _arcpoints(s))
         elseif s.op == 'Z'
             start = isempty(cur) ? (s.x, s.y) : cur[1]
-            flush!(true)
+            length(cur) > 1 && push!(out, (cur, true))
+            cur = Tuple{Float64,Float64}[]
             push!(cur, start)       # the pen returns to the subpath start
         end
     end
-    flush!(false)
+    length(cur) > 1 && push!(out, (cur, false))
+    cur = Tuple{Float64,Float64}[]
     return out
 end
 
