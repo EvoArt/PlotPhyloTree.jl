@@ -35,6 +35,9 @@ function clades(t, k)
     return cl
 end
 
+# the primitives of a scene, groups flattened
+leaves(prims) = reduce(vcat, [p isa PlotPhyloTree.GroupPrim ? leaves(p.children) : [p] for p in prims]; init=PlotPhyloTree.Prim[])
+
 @testset "PlotPhyloTree" begin
     t = testtree()
     names = tipnames(t)
@@ -156,8 +159,7 @@ end
         nodelabels!(p)
         sc = PlotPhyloTree.scene(p)
         @test sc.width > 0 && sc.height > 0
-        texts = PlotPhyloTree.TextPrim[]
-        PlotPhyloTree.foreachprim(q -> q isa PlotPhyloTree.TextPrim && push!(texts, q), sc.prims)
+        texts = [q for q in leaves(sc.prims) if q isa PlotPhyloTree.TextPrim]
         @test count(q -> replace(q.text, ' ' => '_') in names, texts) == ntips(t)   # labels show _ as space
         # arcs: Bézier pieces and flattened points stay on the circle
         s = PlotPhyloTree.Seg('A', 10cos(2.0), 10sin(2.0), 0.0, 0.0, 10.0, 0.3, 2.0)
@@ -243,8 +245,7 @@ end
         p = treeplot(t; layout=:circular)
         cladelabel!(p, clades(t, 2)[1], "Clade one")
         sc = PlotPhyloTree.scene(p)
-        arcs = PlotPhyloTree.ArcTextPrim[]
-        PlotPhyloTree.foreachprim(q -> q isa PlotPhyloTree.ArcTextPrim && push!(arcs, q), sc.prims)
+        arcs = [q for q in leaves(sc.prims) if q isa PlotPhyloTree.ArcTextPrim]
         @test length(arcs) == 1 && length(arcs[1].glyphs) == 8                 # no glyph for the space
         tex = tikzstring(p)
         @test occursin("decoration={text along path, text align=center, text={|", tex)
@@ -306,7 +307,6 @@ end
 
     @testset "label collisions" begin
         PT = PlotPhyloTree
-        leaves(prims) = (v = PT.Prim[]; PT.foreachprim(x -> push!(v, x), prims); v)
         # does `x` overlap anything in `others`?
         function clashes(x, others)
             cl = PT.Collider()
